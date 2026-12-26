@@ -13,7 +13,7 @@ A simple web app that displays MLB live scores in real time.
 - **言語:** TypeScript
 - **フレームワーク/ライブラリ:** React
 - **ビルドツール:** Vite
-- **UI:** Tailwind CSS（クラスベースで使用）
+- **UI:** Tailwind CSS（ビルド時に生成）
 - **API通信:** fetch（MLB公式APIへのリクエスト）
 - **型管理:** TypeScript型定義ファイル（`lib/types.ts`）
 - **状態管理:** React標準のuseState, useEffect, useRef, useCallback、カスタムフック
@@ -22,8 +22,9 @@ A simple web app that displays MLB live scores in real time.
   - `hooks/` ... カスタムフック（例: useTodayGamesJST, useLiveGame）
   - `lib/` ... ユーティリティ・型ファイル
   - `services/` ... API通信ロジック
-- **実行環境:** Node.js（>=16）
-- **デプロイ:** 静的ホスティング（Vercelなどを想定）
+- **テスト:** Vitest
+- **実行環境:** Node.js（>=22.12）
+- **デプロイ:** Vercel（main へのマージで本番に反映）
 
 ---
 
@@ -31,7 +32,7 @@ A simple web app that displays MLB live scores in real time.
 
 - リアルタイムでMLBの試合スコアを表示 / Shows live MLB scores in real time
 - 複数試合の一覧表示 / Lists multiple games
-- 自動更新（ポーリング／WebSocketに対応可能） / Auto-updates (polling or WebSocket)
+- 選択中の試合を10秒ごとに自動更新 / Auto-updates the selected game every 10 seconds
 - TypeScript で実装 / Built with TypeScript
 - レスポンシブ UI / Responsive UI for mobile and desktop
 
@@ -45,9 +46,7 @@ A simple web app that displays MLB live scores in real time.
    ```
    npm install
    ```
-2. .env.local に GEMINI_API_KEY を設定  
-   プロジェクトルートの `.env.local` に Gemini の API キーを `GEMINI_API_KEY` として設定してください。
-3. アプリを起動  
+2. アプリを起動  
    ```
    npm run dev
    ```
@@ -58,12 +57,7 @@ A simple web app that displays MLB live scores in real time.
    ```
    npm install
    ```
-2. Set the GEMINI_API_KEY in .env.local to your Gemini API key  
-   Create a `.env.local` file in the project root and add:
-   ```
-   GEMINI_API_KEY=your_gemini_api_key_here
-   ```
-3. Run the app  
+2. Run the app  
    ```
    npm run dev
    ```
@@ -72,8 +66,8 @@ A simple web app that displays MLB live scores in real time.
 
 ## 要求環境 / Requirements
 
-- Node.js >= 16
-- npm または yarn
+- Node.js >= 22.12
+- npm
 
 ---
 
@@ -83,8 +77,8 @@ A simple web app that displays MLB live scores in real time.
 
 ```
 npm run dev
-# または
-yarn dev
+npm run typecheck
+npm test
 ```
 
 ブラウザで http://localhost:3000（またはコンソールに表示される URL）を開いて動作を確認してください。
