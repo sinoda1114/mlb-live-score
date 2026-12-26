@@ -1,10 +1,10 @@
 
-import type { GameListItem, LiveGame, MLBScheduleResponse, MLBLiveGameResponse, PlayerStats, BatterGameLog } from './types';
+import type { GameListItem, GameStage, LiveGame, MLBGameStatus, MLBScheduleResponse, MLBLiveGameResponse, PlayerStats, BatterGameLog } from './types';
 
 const TEAM_NAME_MAP_JA: { [key: string]: string } = {
   'Los Angeles Angels': 'ロサンゼルス・エンゼルス',
   'Houston Astros': 'ヒューストン・アストロズ',
-  'Oakland Athletics': 'オークランド・アスレチックス',
+  'Athletics': 'アスレチックス',
   'Toronto Blue Jays': 'トロント・ブルージェイズ',
   'Atlanta Braves': 'アトランタ・ブレーブス',
   'Milwaukee Brewers': 'ミルウォーキー・ブルワーズ',
@@ -44,6 +44,13 @@ const JAPANESE_PLAYER_KANJI_MAP: { [key: string]: string } = {
   'Seiya Suzuki': '鈴木 誠也',
   'Kodai Senga': '千賀 滉大',
   'Yu Darvish': 'ダルビッシュ 有',
+  'Shota Imanaga': '今永 昇太',
+  'Yuki Matsui': '松井 裕樹',
+  'Roki Sasaki': '佐々木 朗希',
+  'Tomoyuki Sugano': '菅野 智之',
+  'Munetaka Murakami': '村上 宗隆',
+  'Kazuma Okamoto': '岡本 和真',
+  'Tatsuya Imai': '今井 達也',
 };
 
 const FOREIGN_PLAYER_KATAKANA_MAP: { [key: string]: string } = {
@@ -70,83 +77,74 @@ const FOREIGN_PLAYER_KATAKANA_MAP: { [key: string]: string } = {
   'Teoscar Hernández': 'テオスカー・ヘルナンデス'
 };
 
-const playResultMapping = [
-    // Order matters: more specific descriptions first
-    { regex: /homers/, japanese: '本', isHit: true, isAtBat: true },
-    { regex: /triples/, japanese: '三', isHit: true, isAtBat: true },
-    { regex: /doubles/, japanese: '二', isHit: true, isAtBat: true },
-    { regex: /singles/, japanese: '安', isHit: true, isAtBat: true },
-    { regex: /walks/, japanese: '四球', isHit: false, isAtBat: false },
-    { regex: /hit by pitch/, japanese: '死球', isHit: false, isAtBat: false },
-    { regex: /strikes out swinging/, japanese: '空三振', isHit: false, isAtBat: true },
-    { regex: /strikes out looking/, japanese: '見三振', isHit: false, isAtBat: true },
-    { regex: /strikes out/, japanese: '三振', isHit: false, isAtBat: true },
-    { regex: /grounds out/, japanese: 'ゴロ', isHit: false, isAtBat: true },
-    { regex: /lines out/, japanese: '直', isHit: false, isAtBat: true },
-    { regex: /flies out/, japanese: '飛', isHit: false, isAtBat: true },
-    { regex: /reaches on a fielding error/, japanese: '失', isHit: false, isAtBat: true },
-    { regex: /reaches on a dropped fly/, japanese: '失', isHit: false, isAtBat: true },
-    { regex: /sac fly/, japanese: '犠飛', isHit: false, isAtBat: false },
-    { regex: /sac bunt/, japanese: '犠打', isHit: false, isAtBat: false },
-    { regex: /bunts/, japanese: 'バント', isHit: false, isAtBat: true }, // A bunt for an out is an AB
-];
+// 打席結果の eventType と表示。withFielder は「遊ゴロ」のように守備位置を前に付けるもの
+const PLATE_RESULTS: { [eventType: string]: { text: string; isHit?: boolean; withFielder?: boolean } } = {
+  single: { text: '安', isHit: true, withFielder: true },
+  double: { text: '二', isHit: true, withFielder: true },
+  triple: { text: '三', isHit: true, withFielder: true },
+  home_run: { text: '本', isHit: true },
+  walk: { text: '四球' },
+  intent_walk: { text: '敬遠' },
+  hit_by_pitch: { text: '死球' },
+  catcher_interf: { text: '打撃妨害' },
+  strikeout: { text: '三振' },
+  strikeout_double_play: { text: '三振' },
+  strikeout_triple_play: { text: '三振' },
+  field_out: { text: 'アウト' },
+  force_out: { text: 'ゴロ', withFielder: true },
+  fielders_choice_out: { text: 'ゴロ', withFielder: true },
+  fielders_choice: { text: '野選' },
+  grounded_into_double_play: { text: '併殺', withFielder: true },
+  double_play: { text: '併殺', withFielder: true },
+  grounded_into_triple_play: { text: '三重殺' },
+  triple_play: { text: '三重殺' },
+  field_error: { text: '失', withFielder: true },
+  sac_fly: { text: '犠飛' },
+  sac_fly_double_play: { text: '犠飛' },
+  sac_bunt: { text: '犠打' },
+  sac_bunt_double_play: { text: '犠打' },
+  fan_interference: { text: 'アウト' },
+  other_out: { text: 'アウト' },
+};
 
-const fielderMapping = [
-    { regex: /pitcher/, japanese: '投' },
-    { regex: /catcher/, japanese: '捕' },
-    { regex: /first baseman/, japanese: '一' },
-    { regex: /second baseman/, japanese: '二' },
-    { regex: /third baseman/, japanese: '三' },
-    { regex: /shortstop/, japanese: '遊' },
-    { regex: /left fielder/, japanese: '左' },
-    { regex: /center fielder/, japanese: '中' },
-    { regex: /right fielder/, japanese: '右' },
-];
+const FIELDER_POSITIONS: { [position: string]: string } = {
+  'pitcher': '投',
+  'catcher': '捕',
+  'first baseman': '一',
+  'second baseman': '二',
+  'third baseman': '三',
+  'shortstop': '遊',
+  'left fielder': '左',
+  'center fielder': '中',
+  'right fielder': '右',
+};
+
+const FIELDER_REGEX = new RegExp(Object.keys(FIELDER_POSITIONS).join('|'));
 
 /**
- * Translates an English MLB play description into a concise Japanese format.
- * @param description The English play description from the API.
- * @returns A concise Japanese representation of the play result.
+ * 1打席の結果を短い日本語にします。打席の結果でないもの（盗塁死で終わった打席など）は null。
  */
-function translatePlayResultToJapanese(description: string | undefined): BatterGameLog | null {
-    if (!description || typeof description !== 'string') {
-        return null;
-    }
-    
-    let result = '';
-    let isHit = false;
-    let isAtBat = false;
-    let fielder = '';
-    const descLower = description.toLowerCase();
+export function translatePlateResult(eventType: string | undefined, description = ''): BatterGameLog | null {
+  const plateResult = eventType ? PLATE_RESULTS[eventType] : undefined;
+  if (!plateResult) return null;
 
-    for (const mapping of fielderMapping) {
-        if (mapping.regex.test(descLower)) {
-            fielder = mapping.japanese;
-            break;
-        }
-    }
-    
-    for (const mapping of playResultMapping) {
-        if (mapping.regex.test(descLower)) {
-            result = mapping.japanese;
-            isHit = mapping.isHit;
-            isAtBat = mapping.isAtBat;
-            break;
-        }
-    }
+  const desc = description.toLowerCase();
+  let { text, withFielder = false } = plateResult;
 
-    if (!result) return null;
-    
-    let finalResultText = '';
-    if (['ゴロ', '直', '飛', '安', '二', '三'].includes(result)) {
-        finalResultText = fielder + result;
-    } else {
-        finalResultText = result;
-    }
-    
-    return { result: finalResultText, isHit, isAtBat };
+  if (text === '三振') {
+    if (desc.includes('called out on strikes')) text = '見三振';
+    else if (desc.includes('strikes out')) text = '空三振';
+  } else if (eventType === 'field_out') {
+    if (/\bground/.test(desc)) text = 'ゴロ';
+    else if (/\blines? /.test(desc)) text = '直';
+    else if (/\b(flies|pops) /.test(desc)) text = '飛';
+    withFielder = text !== 'アウト';
+  }
+
+  // 「shortstop A to first baseman B」のように並ぶので、最初に出てくる守備位置が打球を処理した野手
+  const position = withFielder ? desc.match(FIELDER_REGEX)?.[0] : undefined;
+  return { result: (position ? FIELDER_POSITIONS[position] : '') + text, isHit: plateResult.isHit ?? false };
 }
-
 
 /**
  * Translates an English MLB team name to Japanese.
@@ -182,45 +180,30 @@ export function toJstDateStr(date: Date): string {
   return date.toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
 }
 
-/**
- * JST基準で指定された日数だけ日付を変更します。
- */
-export function addDaysJst(date: Date, days: number): Date {
-  const newDate = new Date(date);
-  // Simply add days. toJstDateStr handles the timezone conversion.
-  newDate.setDate(newDate.getDate() + days);
-  return newDate;
+export function addDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
 /**
  * MLB Stats APIのスケジュールレスポンスから試合リストを抽出します。
  */
-export function extractGameList(data: MLBScheduleResponse | null): GameListItem[] {
-  if (!data || !data.dates || data.dates.length === 0) {
-    return [];
-  }
+export function extractGameList(data: MLBScheduleResponse): GameListItem[] {
   return data.dates.flatMap(dateEntry =>
     dateEntry.games.map(game => ({
       gamePk: game.gamePk,
       awayName: translateTeamName(game.teams.away.team.name),
       homeName: translateTeamName(game.teams.home.team.name),
-      status: game.status.detailedState,
+      statusText: getStatusText(game.status),
       gameDateISO: game.gameDate,
     }))
   );
 }
 
 /**
- * JSTの「今日」に試合時間が含まれるゲームのみをフィルタリングします。
+ * 開始日時がJSTの指定日（YYYY-MM-DD）に入る試合だけを残します。
  */
-export function filterGamesToJstToday(games: GameListItem[]): GameListItem[] {
-  const todayJSTStr = toJstDateStr(new Date());
-
-  return games.filter(game => {
-    const gameDateUTC = new Date(game.gameDateISO);
-    const gameDateJSTStr = toJstDateStr(gameDateUTC);
-    return gameDateJSTStr === todayJSTStr;
-  });
+export function filterGamesToJstDate(games: GameListItem[], jstDate: string): GameListItem[] {
+  return games.filter(game => toJstDateStr(new Date(game.gameDateISO)) === jstDate);
 }
 
 /**
@@ -237,164 +220,130 @@ function ipToOuts(ip: string | undefined): number {
 }
 
 
+function formatAverage(hits: number, atBats: number): string {
+  if (atBats === 0) return '.000';
+  return (hits / atBats).toFixed(3).replace(/^0/, '');
+}
+
 /**
  * MLB Stats APIのライブゲームレスポンスをLiveGame型にマッピングします。
  */
 export function mapLiveGameData(data: MLBLiveGameResponse): LiveGame {
-  const currentPlay = data.liveData?.plays?.currentPlay;
+  const { currentPlay, allPlays = [] } = data.liveData?.plays ?? {};
   const linescore = data.liveData?.linescore;
-  const boxscore = data.liveData?.boxscore;
-  
-  const gameType = data.gameData?.game?.type;
-  // More robustly identify postseason games based on official game type codes.
-  const isPostseason = gameType ? ['F', 'D', 'L', 'W'].includes(gameType) : false;
-  
-  const isLive = data.gameData?.status?.detailedState === 'In Progress' || data.gameData?.status?.detailedState === 'Live';
-  const isTopInning = linescore?.inningHalf === 'Top' ? true : linescore?.inningHalf === 'Bottom' ? false : null;
+  const boxscoreTeams = data.liveData?.boxscore?.teams;
 
-  const playEvents = currentPlay?.playEvents;
-  const lastEvent = playEvents && playEvents.length > 0 ? playEvents[playEvents.length - 1] : null;
+  const stage = getGameStage(data.gameData.status);
+  const isLive = stage === 'live';
+  const isPostseason = ['F', 'D', 'L', 'W'].includes(data.gameData.game?.type ?? '');
 
-  const balls = lastEvent?.count?.balls ?? currentPlay?.count?.balls ?? 0;
-  const strikes = lastEvent?.count?.strikes ?? currentPlay?.count?.strikes ?? 0;
-  const outs = linescore?.outs ?? 0;
+  // イニングの切れ目では、表裏の表示と currentPlay の攻守がずれることがあるので、両チームから探す
+  const findPlayer = (id: number | undefined): PlayerStats | undefined =>
+    boxscoreTeams?.away.players[`ID${id}`] ?? boxscoreTeams?.home.players[`ID${id}`];
+  const preGameStatsOf = (player: PlayerStats) =>
+    (isPostseason ? player.postseasonStats : undefined) ?? player.seasonStats;
 
-  const offense = linescore?.offense;
-  const bases = {
-    first: !!offense?.first,
-    second: !!offense?.second,
-    third: !!offense?.third,
-  };
+  const batter = currentPlay?.matchup?.batter;
+  const pitcher = currentPlay?.matchup?.pitcher;
+  const batterBoxscore = isLive ? findPlayer(batter?.id) : undefined;
+  const pitcherBoxscore = isLive ? findPlayer(pitcher?.id) : undefined;
 
-  const batterId = currentPlay?.matchup?.batter?.id;
-  
-  // Calculate game log first, as it's needed for real-time stats
-  let batterGameLog: BatterGameLog[] | null = null;
-  const allPlays = data.liveData?.plays?.allPlays;
-  if (isLive && batterId && allPlays) {
-    const batterAtBats = allPlays.filter(play => play.matchup?.batter?.id === batterId);
-    if (batterAtBats.length > 0) {
-        batterGameLog = batterAtBats
-            .map(play => translatePlayResultToJapanese(play.result?.description))
-            .filter((log): log is BatterGameLog => log !== null && log.result !== '');
-    }
+  let batterStats: LiveGame['batterStats'] = null;
+  if (batterBoxscore) {
+    const { hits = 0, atBats = 0 } = batterBoxscore.stats?.batting ?? {};
+    const preGame = preGameStatsOf(batterBoxscore)?.batting;
+    batterStats = {
+      avg: formatAverage((preGame?.hits ?? 0) + hits, (preGame?.atBats ?? 0) + atBats),
+      hits,
+      atBats,
+    };
   }
 
   let pitcherStats: LiveGame['pitcherStats'] = null;
-  const pitcherId = currentPlay?.matchup?.pitcher?.id;
-  if (isLive && pitcherId && boxscore) {
-    const pitchingTeam = isTopInning ? boxscore.teams.home : boxscore.teams.away;
-    const pitcherBoxscore: PlayerStats | undefined = pitchingTeam.players[`ID${pitcherId}`];
-    
-    if (pitcherBoxscore) {
-      const gamePitchingStats = pitcherBoxscore.stats?.pitching;
-      let finalEra: string;
-
-      const preGameStats = isPostseason
-        ? pitcherBoxscore.postseasonStats?.pitching
-        : pitcherBoxscore.seasonStats?.pitching;
-
-      const preGameER = preGameStats?.earnedRuns ?? 0;
-      const preGameOuts = ipToOuts(preGameStats?.inningsPitched);
-      
-      const gameER = gamePitchingStats?.earnedRuns ?? 0;
-      const gameOuts = ipToOuts(gamePitchingStats?.inningsPitched);
-
-      const totalER = preGameER + gameER;
-      const totalOuts = preGameOuts + gameOuts;
-
-      if (totalOuts === 0) {
-          finalEra = totalER > 0 ? '---' : '0.00';
-      } else {
-          const calculatedEra = (totalER * 27) / totalOuts;
-          finalEra = calculatedEra.toFixed(2);
-      }
-
-      pitcherStats = {
-        pitchCount: gamePitchingStats?.pitchesThrown ?? 0,
-        battersFaced: gamePitchingStats?.battersFaced ?? 0,
-        era: finalEra,
-      };
-    }
+  if (pitcherBoxscore) {
+    const game = pitcherBoxscore.stats?.pitching;
+    const preGame = preGameStatsOf(pitcherBoxscore)?.pitching;
+    const earnedRuns = (preGame?.earnedRuns ?? 0) + (game?.earnedRuns ?? 0);
+    const outs = ipToOuts(preGame?.inningsPitched) + ipToOuts(game?.inningsPitched);
+    const eraWithoutOuts = earnedRuns > 0 ? '---' : '0.00';
+    pitcherStats = {
+      pitchCount: game?.pitchesThrown ?? 0,
+      battersFaced: game?.battersFaced ?? 0,
+      era: outs === 0 ? eraWithoutOuts : ((earnedRuns * 27) / outs).toFixed(2),
+    };
   }
 
-  let batterStats: LiveGame['batterStats'] = null;
-  if (isLive && batterId && boxscore) {
-    const battingTeam = isTopInning ? boxscore.teams.away : boxscore.teams.home;
-    const batterBoxscore: PlayerStats | undefined = battingTeam.players[`ID${batterId}`];
-    
-    if (batterBoxscore) {
-      let avg: string;
-      
-      const gameHits = batterGameLog?.filter(log => log.isHit).length ?? 0;
-      const gameAtBats = batterGameLog?.filter(log => log.isAtBat).length ?? 0;
+  const batterGameLog = isLive && batter
+    ? allPlays
+        .filter(play => play.matchup?.batter?.id === batter.id && play.about?.isComplete)
+        .map(play => translatePlateResult(play.result?.eventType, play.result?.description))
+        .filter(log => log !== null)
+    : null;
 
-      const preGameStats = isPostseason
-        ? batterBoxscore.postseasonStats?.batting
-        : batterBoxscore.seasonStats?.batting;
-
-      const preGameHits = preGameStats?.hits ?? 0;
-      const preGameAtBats = preGameStats?.atBats ?? 0;
-      
-      const totalHits = preGameHits + gameHits;
-      const totalAtBats = preGameAtBats + gameAtBats;
-
-      if (totalAtBats > 0) {
-          const calculatedAvg = totalHits / totalAtBats;
-          avg = calculatedAvg.toFixed(3).substring(1); // Format to .XXX
-      } else {
-          avg = '.000';
-      }
-      
-      batterStats = {
-        avg: avg.startsWith('0.') ? avg.substring(1) : avg,
-        hits: gameHits,
-        atBats: gameAtBats,
-      };
-    }
-  }
+  const lastCount = currentPlay?.playEvents?.at(-1)?.count ?? currentPlay?.count;
+  const inningHalf = linescore?.inningHalf;
 
   return {
     gamePk: data.gamePk,
-    inning: linescore?.currentInning || null,
-    isTopInning: isTopInning,
+    inning: linescore?.currentInning ?? null,
+    isTopInning: inningHalf ? inningHalf === 'Top' : null,
     awayName: translateTeamName(data.gameData.teams.away.name),
     homeName: translateTeamName(data.gameData.teams.home.name),
-    awayRuns: linescore?.teams?.away?.runs || 0,
-    homeRuns: linescore?.teams?.home?.runs || 0,
-    batterName: currentPlay?.matchup?.batter?.fullName ? getPlayerNameInJapaneseFormat(currentPlay.matchup.batter.fullName) : null,
-    batterStats: batterStats,
-    batterGameLog: batterGameLog,
-    pitcherName: currentPlay?.matchup?.pitcher?.fullName ? getPlayerNameInJapaneseFormat(currentPlay.matchup.pitcher.fullName) : null,
-    count: isLive ? {
-      balls: balls,
-      strikes: strikes,
-      outs: outs,
-    } : null,
-    bases: bases,
-    pitcherStats: pitcherStats,
-    status: data.gameData?.status?.detailedState || 'Unknown',
+    awayRuns: linescore?.teams?.away?.runs ?? 0,
+    homeRuns: linescore?.teams?.home?.runs ?? 0,
+    batterName: batter ? getPlayerNameInJapaneseFormat(batter.fullName) : null,
+    batterStats,
+    batterGameLog,
+    pitcherName: pitcher ? getPlayerNameInJapaneseFormat(pitcher.fullName) : null,
+    count: isLive
+      ? { balls: lastCount?.balls ?? 0, strikes: lastCount?.strikes ?? 0, outs: linescore?.outs ?? 0 }
+      : null,
+    bases: {
+      first: !!linescore?.offense?.first,
+      second: !!linescore?.offense?.second,
+      third: !!linescore?.offense?.third,
+    },
+    pitcherStats,
+    stage,
+    statusText: getStatusText(data.gameData.status),
     lastUpdated: Date.now(),
   };
 }
 
 /**
- * ステータス文字列を日本語に変換します。
+ * 試合が始まる前か、途中か、終わったか。
+ * detailedState は「Manager challenge: ...」「Completed Early: Rain」のように種類が多いので、大分類で決めます。
  */
-export function getJstStatusText(status: string): string {
-  switch (status) {
-    case 'Scheduled':
-    case 'Pre-Game':
-      return '未開始';
-    case 'In Progress':
+export function getGameStage({ abstractGameState, detailedState }: MLBGameStatus): GameStage {
+  if (detailedState === 'Warmup') return 'preview'; // 大分類では Live だが、試合はまだ始まっていない
+  switch (abstractGameState) {
     case 'Live':
-      return '試合中';
+      return 'live';
     case 'Final':
-    case 'Game Over':
-      return '試合終了';
+    case 'Other':
+      return 'final';
     default:
-      return status; // 未知のステータスはそのまま表示
+      return 'preview';
   }
+}
+
+const SPECIAL_STATUS_TEXTS: [prefix: string, text: string][] = [
+  ['Delayed Start', '開始遅延'],
+  ['Delayed', '中断中'],
+  ['Suspended', 'サスペンデッド'],
+  ['Postponed', '延期'],
+  ['Cancelled', '中止'],
+];
+
+const STAGE_TEXTS: Record<GameStage, string> = {
+  preview: '未開始',
+  live: '試合中',
+  final: '試合終了',
+};
+
+export function getStatusText(status: MLBGameStatus): string {
+  const special = SPECIAL_STATUS_TEXTS.find(([prefix]) => status.detailedState.startsWith(prefix));
+  return special?.[1] ?? STAGE_TEXTS[getGameStage(status)];
 }
 
 /**

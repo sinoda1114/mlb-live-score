@@ -1,37 +1,24 @@
-
 const BASE_URL = 'https://statsapi.mlb.com';
+const TIMEOUT_MS = 20_000;
 
-export async function fetchMLBData(endpoint: string): Promise<any> {
-  const url = `${BASE_URL}${endpoint}`;
+export async function fetchMLBData<T>(endpoint: string): Promise<T> {
+  let response: Response;
+  let body: string;
   try {
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-      },
+    response = await fetch(`${BASE_URL}${endpoint}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-
-    if (!response.ok) {
-      let errorDetail = `Status: ${response.status}`;
-      try {
-        const errorBody = await response.json();
-        errorDetail += `, Message: ${errorBody.message || JSON.stringify(errorBody)}`;
-      } catch {
-        try {
-          errorDetail += `, Body: ${await response.text()}`;
-        } catch {
-            // Ignore if text() also fails
-        }
-      }
-      throw new Error(`APIリクエスト失敗: ${errorDetail}`);
-    }
-
-    return await response.json();
+    body = await response.text();
   } catch (error) {
-    console.error("API fetch error:", error);
-    if (error instanceof TypeError && error.message === 'Failed to fetch') {
-      throw new Error('ネットワークエラーが発生しました。インターネット接続をご確認ください。またはCORSの問題の可能性があります。');
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new Error('MLB Stats API の応答がありませんでした。');
     }
-    throw error;
+    throw new Error('ネットワークエラーが発生しました。インターネット接続をご確認ください。');
   }
+
+  if (!response.ok) {
+    throw new Error(`MLB Stats API がエラーを返しました（${response.status}）。`);
+  }
+  return JSON.parse(body) as T;
 }

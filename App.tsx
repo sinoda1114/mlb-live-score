@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useTodayGamesJST } from './hooks/useTodayGamesJST';
 import { useLiveGame } from './hooks/useLiveGame';
 import { toJstDateStr } from './lib/utils';
@@ -8,27 +8,14 @@ import ScoreBoard from './components/ScoreBoard';
 import ErrorBanner from './components/ErrorBanner';
 
 function App() {
-  const [selectedGamePk, setSelectedGamePk] = useState<number | undefined>(undefined);
+  const [chosenGamePk, setChosenGamePk] = useState<number | undefined>(undefined);
   const { games, error: gamesError, isLoading: gamesIsLoading, retry: retryGames } = useTodayGamesJST();
+  // 選んだ試合が一覧に無ければ（未選択、日付が変わった後の更新など）、先頭の試合を表示する
+  const selectedGamePk = (games.find(game => game.gamePk === chosenGamePk) ?? games[0])?.gamePk;
   const { live, error: liveError, retry: retryLive } = useLiveGame(selectedGamePk);
 
-  useEffect(() => {
-    // 試合一覧がロード/更新された際の処理
-    if (games.length > 0) {
-        // 選択中の試合がまだリストに存在するか確認
-        const isSelectedGameStillPresent = games.some(game => game.gamePk === selectedGamePk);
-        // 選択中の試合がない場合、または選択中の試合が新しいリストにない場合は、リストの最初の試合を選択
-        if (selectedGamePk === undefined || !isSelectedGameStillPresent) {
-            setSelectedGamePk(games[0].gamePk);
-        }
-    } else if (games.length === 0) {
-        // 試合がない場合は選択を解除
-        setSelectedGamePk(undefined);
-    }
-  }, [games]);
-
   const handleGameSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedGamePk(Number(e.target.value));
+    setChosenGamePk(Number(e.target.value));
   };
 
   const todayJST = toJstDateStr(new Date());
@@ -97,7 +84,7 @@ function App() {
           />
         )}
 
-        {selectedGamePk && games.length > 0 && (
+        {selectedGamePk && (
           <>
             {liveError && (
               <ErrorBanner message={liveError}>
@@ -109,14 +96,14 @@ function App() {
                 </button>
               </ErrorBanner>
             )}
-            <ScoreBoard liveGame={live} />
+            {(live || !liveError) && <ScoreBoard liveGame={live} />}
           </>
         )}
       </main>
 
       <footer className="w-full max-w-2xl text-center text-sm text-slate-500 mt-8 py-4 border-t border-slate-700">
         <p>
-          データはMLB Stats APIから取得しています。数秒の遅延があり得る点にご注意ください。
+          データはMLB Stats APIから取得しています。数十秒の遅延があり得る点にご注意ください。
         </p>
       </footer>
     </div>

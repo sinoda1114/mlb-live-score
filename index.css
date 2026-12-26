@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@keyframes flash-yellow {
+  50% { background-color: #fde047; box-shadow: 0 0 12px #fde047; }
+}
+@keyframes flash-green {
+  50% { background-color: #86efac; box-shadow: 0 0 12px #86efac; }
+}
+@keyframes flash-red {
+  50% { background-color: #fca5a5; box-shadow: 0 0 12px #fca5a5; }
+}
+.animate-flash-yellow {
+  animation: flash-yellow 1s 10;
+}
+.animate-flash-green {
+  animation: flash-green 1s 10;
+}
+.animate-flash-red {
+  animation: flash-red 1s 10;
+}

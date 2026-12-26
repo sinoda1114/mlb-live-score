@@ -1,15 +1,16 @@
+export type GameStage = 'preview' | 'live' | 'final';
+
 export type GameListItem = {
   gamePk: number;
   awayName: string;
   homeName: string;
-  status: 'Scheduled' | 'Live' | 'Final' | 'In Progress' | 'Game Over' | 'Pre-Game' | string;
+  statusText: string;
   gameDateISO: string; // from API, UTC
 };
 
 export type BatterGameLog = {
   result: string;
   isHit: boolean;
-  isAtBat: boolean;
 };
 
 export type LiveGame = {
@@ -35,11 +36,17 @@ export type LiveGame = {
     battersFaced: number;
     era: string;
   } | null;
-  status: string; // 'Live' | 'Final' | etc
+  stage: GameStage;
+  statusText: string;
   lastUpdated: number; // epoch ms
 };
 
 // MLB APIの生データ構造（一部抜粋、必要なものだけ）
+export type MLBGameStatus = {
+  abstractGameState?: string; // 'Preview' | 'Live' | 'Final' | 'Other'
+  detailedState: string;
+};
+
 export type MLBScheduleResponse = {
   dates: {
     games: {
@@ -48,7 +55,7 @@ export type MLBScheduleResponse = {
         away: { team: { name: string } };
         home: { team: { name: string } };
       };
-      status: { detailedState: string };
+      status: MLBGameStatus;
       gameDate: string; // UTC ISO string
     }[];
   }[];
@@ -97,7 +104,7 @@ export type MLBLiveGameResponse = {
         away: { name: string };
         home: { name: string };
     };
-    status: { detailedState: string };
+    status: MLBGameStatus;
   };
   liveData: {
     linescore: {
@@ -127,15 +134,14 @@ export type MLBLiveGameResponse = {
             strikes: number;
           };
         }[];
-        runners?: {
-          movement: {
-            end?: '1B' | '2B' | '3B' | 'score';
-          };
-        }[];
       };
       allPlays?: {
-        result: {
+        result?: {
+            eventType?: string;
             description?: string;
+        };
+        about?: {
+            isComplete?: boolean;
         };
         matchup: {
             batter: {
