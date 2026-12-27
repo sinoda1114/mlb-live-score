@@ -1,11 +1,26 @@
-
 import { useState, useEffect, useCallback } from 'react';
-import type { GameListItem } from '../lib/types';
+import type { GameListItem, MLBScheduleResponse } from '../lib/types';
 import { fetchMLBData } from '../services/api';
-import { toJstDateStr, addDaysJst, filterGamesToJstToday, extractGameList } from '../lib/utils';
+import { toJstDateStr, addDays, filterGamesToJstDate, extractGameList } from '../lib/utils';
 
 const MAX_RETRY_ATTEMPTS = 3;
 const RETRY_BASE_DELAY = 5000;
+
+async function fetchGamesOfJstDate(now: Date): Promise<GameListItem[]> {
+  const today = toJstDateStr(now);
+  const yesterday = toJstDateStr(addDays(now, -1));
+
+  // 日程APIの日付は現地（米国）基準なので、日本の「今日」の試合は前日と当日の両方に分かれる。
+  // 片方だけ取れた一覧は試合が欠けているため、どちらかが失敗したら全体を失敗として扱う。
+  const schedules = await Promise.all(
+    [yesterday, today].map(date =>
+      fetchMLBData<MLBScheduleResponse>(`/api/v1/schedule?sportId=1&date=${date}`),
+    ),
+  );
+
+  const games = filterGamesToJstDate(schedules.flatMap(extractGameList), today);
+  return Array.from(new Map(games.map(game => [game.gamePk, game])).values());
+}
 
 export function useTodayGamesJST() {
   const [games, setGames] = useState<GameListItem[]>([]);
@@ -18,72 +33,41 @@ export function useTodayGamesJST() {
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
+    let cancelled = false;
 
     const loadGames = async () => {
-      if (!isMounted) return;
       setIsLoading(true);
       setError(null);
 
-      for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt++) {
+      for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
         try {
-          const todayJST = toJstDateStr(new Date());
-          const yesterdayJST = toJstDateStr(addDaysJst(new Date(), -1));
-
-          // Fetch from both UTC dates that could contain JST's "today" games
-          const [todayData, yesterdayData] = await Promise.all([
-            fetchMLBData(`/api/v1/schedule?sportId=1&date=${todayJST}`).catch(e => {
-                console.warn(`Could not fetch schedule for ${todayJST}:`, e);
-                return null; // Don't let one failure kill the whole process
-            }),
-            fetchMLBData(`/api/v1/schedule?sportId=1&date=${yesterdayJST}`).catch(e => {
-                console.warn(`Could not fetch schedule for ${yesterdayJST}:`, e);
-                return null; // Don't let one failure kill the whole process
-            }),
-          ]);
-
-          const combinedGames = [
-              ...extractGameList(yesterdayData),
-              ...extractGameList(todayData)
-          ];
-
-          const jstTodayGames = filterGamesToJstToday(combinedGames);
-          
-          // Deduplicate games using a Map
-          const uniqueGames = Array.from(new Map(jstTodayGames.map(item => [item.gamePk, item])).values());
-          
-          if (isMounted) {
-            setGames(uniqueGames);
-          }
-          setIsLoading(false);
-          return; // Success, exit the loop
+          const loaded = await fetchGamesOfJstDate(new Date());
+          if (cancelled) return;
+          setGames(loaded);
+          setError(null);
+          break;
         } catch (e) {
-          const errorMessage = e instanceof Error ? e.message : '試合一覧の取得に失敗しました。';
-          console.error(`Attempt ${attempt + 1} failed:`, errorMessage);
-          
-          if (attempt < MAX_RETRY_ATTEMPTS - 1) {
-            if (isMounted) {
-              setError(`試合一覧の取得に失敗しました（${attempt + 2}/${MAX_RETRY_ATTEMPTS}回目リトライ中）。${errorMessage}`);
-            }
-            const delay = RETRY_BASE_DELAY * Math.pow(2, attempt);
-            await new Promise(resolve => setTimeout(resolve, delay));
-            if (!isMounted) return;
-          } else {
-            if (isMounted) {
-              setError(`試合一覧の取得に失敗しました。ネットワークをご確認のうえ、再試行してください。${errorMessage}`);
-              setIsLoading(false);
-            }
+          if (cancelled) return;
+          const message = e instanceof Error ? e.message : '';
+          console.error(`Attempt ${attempt} failed:`, e);
+
+          if (attempt === MAX_RETRY_ATTEMPTS) {
+            setError(`試合一覧の取得に失敗しました。ネットワークをご確認のうえ、再試行してください。${message}`);
+            break;
           }
+          setError(`試合一覧の取得に失敗しました（${attempt + 1}/${MAX_RETRY_ATTEMPTS}回目リトライ中）。${message}`);
+          await new Promise(resolve => setTimeout(resolve, RETRY_BASE_DELAY * 2 ** (attempt - 1)));
+          if (cancelled) return;
         }
       }
+      setIsLoading(false);
     };
 
     loadGames();
 
     return () => {
-      isMounted = false;
+      cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retrySignal]);
 
   return { games, error, isLoading, retry };

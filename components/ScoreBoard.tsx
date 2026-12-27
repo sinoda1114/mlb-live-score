@@ -7,63 +7,51 @@ interface ScoreBoardProps {
   liveGame: LiveGame | null;
 }
 
-// Custom hook to get the previous value of a prop or state
-function usePrevious<T>(value: T): T | undefined {
-  const ref = useRef<T>();
+/**
+ * 消灯から点灯に変わったときだけ true になり、消灯すると戻る。
+ * 点滅そのものは CSS アニメーションの回数で終わる。
+ */
+function useFlashOnLit(isLit: boolean): boolean {
+  const wasLit = useRef(isLit);
+  const [isFlashing, setIsFlashing] = useState(false);
   useEffect(() => {
-    ref.current = value;
-  }, [value]);
-  return ref.current;
+    if (!isLit) setIsFlashing(false);
+    else if (!wasLit.current) setIsFlashing(true);
+    wasLit.current = isLit;
+  }, [isLit]);
+  return isFlashing;
 }
 
+interface DotProps {
+  isLit: boolean;
+  colorClass: string;
+  flashClass: string;
+}
 
-// Reusable component for the count dots (B-S-O)
+const Dot: React.FC<DotProps> = ({ isLit, colorClass, flashClass }) => {
+  const isFlashing = useFlashOnLit(isLit);
+  return (
+    <div
+      className={`w-5 h-5 rounded-full transition-colors duration-200 ${isLit ? colorClass : 'bg-slate-700'} ${isFlashing ? flashClass : ''}`}
+    ></div>
+  );
+};
+
 interface CountDotsProps {
   count: number;
   max: number;
   colorClass: string;
-  emptyColorClass?: string;
+  flashClass: string;
 }
 
-const CountDots: React.FC<CountDotsProps> = ({ count, max, colorClass, emptyColorClass = 'bg-slate-700' }) => {
-    const prevCount = usePrevious(count);
-    const [changedIndex, setChangedIndex] = useState<number | null>(null);
+const CountDots: React.FC<CountDotsProps> = ({ count, max, colorClass, flashClass }) => (
+  <div className="flex space-x-1.5">
+    {Array.from({ length: max }).map((_, i) => (
+      <Dot key={i} isLit={i < count} colorClass={colorClass} flashClass={flashClass} />
+    ))}
+  </div>
+);
 
-    useEffect(() => {
-        if (prevCount !== undefined && count > prevCount) {
-            // Animate the new dot that was turned on
-            setChangedIndex(count - 1);
-            const timer = setTimeout(() => {
-                setChangedIndex(null);
-            }, 10000); // Animation duration: 1s * 10
-            return () => clearTimeout(timer);
-        }
-    }, [count, prevCount]);
-
-    const getAnimationClass = () => {
-        if (colorClass.includes('green')) return 'animate-flash-green';
-        if (colorClass.includes('yellow')) return 'animate-flash-yellow';
-        if (colorClass.includes('red')) return 'animate-flash-red';
-        return '';
-    };
-
-    return (
-        <div className="flex space-x-1.5">
-            {Array.from({ length: max }).map((_, i) => (
-                <div 
-                    key={i} 
-                    className={`
-                        w-5 h-5 rounded-full transition-colors duration-200 
-                        ${i < count ? colorClass : emptyColorClass}
-                        ${changedIndex === i ? getAnimationClass() : ''}
-                    `}
-                ></div>
-            ))}
-        </div>
-    );
-};
-
-// New BasesDisplay component
 interface BasesDisplayProps {
   bases: {
     first: boolean;
@@ -73,24 +61,11 @@ interface BasesDisplayProps {
 }
 
 const Base: React.FC<{ isOccupied: boolean; 'aria-label': string }> = ({ isOccupied, 'aria-label': ariaLabel }) => {
-  const prevIsOccupied = usePrevious(isOccupied);
-  const [isAnimating, setIsAnimating] = useState(false);
-
-  useEffect(() => {
-      // Animate only when a runner gets on base
-      if (prevIsOccupied === false && isOccupied === true) {
-          setIsAnimating(true);
-          const timer = setTimeout(() => {
-              setIsAnimating(false);
-          }, 10000); // Animation duration
-          return () => clearTimeout(timer);
-      }
-  }, [isOccupied, prevIsOccupied]);
-    
+  const isFlashing = useFlashOnLit(isOccupied);
   const baseClasses = "w-6 h-6 transform rotate-45 transition-colors duration-200";
   const occupiedClasses = "bg-yellow-400";
   const emptyClasses = "bg-slate-600 border-2 border-slate-500";
-  const animationClass = isAnimating ? 'animate-flash-yellow' : '';
+  const animationClass = isFlashing ? 'animate-flash-yellow' : '';
 
   return (
     <div className={`${baseClasses} ${isOccupied ? occupiedClasses : emptyClasses} ${animationClass}`} role="img" aria-label={ariaLabel}></div>
@@ -115,14 +90,14 @@ const BasesDisplay: React.FC<BasesDisplayProps> = ({ bases }) => {
 
 
 const AtBatIndicator = () => (
-    <span className="ml-2 text-xs font-bold text-yellow-400 animate-pulse">● 攻撃中</span>
+    <span className="mx-1 text-xs font-bold text-yellow-400 animate-pulse">● 攻撃中</span>
 );
 
 const ScoreBoard: React.FC<ScoreBoardProps> = ({ liveGame }) => {
   if (!liveGame) {
     return (
       <div className="bg-slate-800 p-6 rounded-lg shadow-md text-center text-slate-400 animate-pulse">
-        試合データを選択中...
+        試合データを読み込み中...
       </div>
     );
   }
@@ -131,25 +106,26 @@ const ScoreBoard: React.FC<ScoreBoardProps> = ({ liveGame }) => {
     ? `${liveGame.inning}回 ${liveGame.isTopInning ? '表' : '裏'}`
     : '';
   
-  const isLive = liveGame.status === 'Live' || liveGame.status === 'In Progress';
+  const isLive = liveGame.stage === 'live';
+  const batterGameLog = liveGame.batterGameLog ?? [];
 
   return (
     <div className="bg-slate-800 p-6 rounded-lg shadow-lg">
       <div className="flex justify-between items-start mb-4">
-        <div className="flex-1">
-          <div className="flex items-center">
-            <h2 className="text-xl font-semibold text-slate-100 truncate">{liveGame.awayName}</h2>
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center">
+            <h2 className="text-base sm:text-xl font-semibold text-slate-100">{liveGame.awayName}</h2>
             {isLive && liveGame.isTopInning === true && <AtBatIndicator />}
           </div>
           <p className="text-5xl font-extrabold text-blue-400">{liveGame.awayRuns}</p>
         </div>
-        <div className="text-center mx-4">
-          <StatusBadge status={liveGame.status} />
+        <div className="text-center mx-2 sm:mx-4 shrink-0">
+          <StatusBadge stage={liveGame.stage} text={liveGame.statusText} />
           {inningInfo && <p className="text-xl font-bold text-slate-300 mt-2">{inningInfo}</p>}
         </div>
-        <div className="flex-1 text-right">
-           <div className="flex items-center justify-end">
-            <h2 className="text-xl font-semibold text-slate-100 truncate">{liveGame.homeName}</h2>
+        <div className="flex-1 min-w-0 text-right">
+           <div className="flex flex-wrap items-center justify-end">
+            <h2 className="text-base sm:text-xl font-semibold text-slate-100">{liveGame.homeName}</h2>
             {isLive && liveGame.isTopInning === false && <AtBatIndicator />}
           </div>
           <p className="text-5xl font-extrabold text-blue-400">{liveGame.homeRuns}</p>
@@ -166,17 +142,14 @@ const ScoreBoard: React.FC<ScoreBoardProps> = ({ liveGame }) => {
                     {`打率${liveGame.batterStats.avg} (${liveGame.batterStats.atBats}-${liveGame.batterStats.hits})`}
                 </div>
             )}
-            {liveGame.batterGameLog && liveGame.batterGameLog.length > 0 && (
-                <div 
-                    className="text-sm text-slate-400 mt-1 truncate" 
-                    title={liveGame.batterGameLog.map(log => log.result).join('、 ')}
-                >
-                    {liveGame.batterGameLog.map((log, index) => (
+            {batterGameLog.length > 0 && (
+                <div className="text-sm text-slate-400 mt-1">
+                    {batterGameLog.map((log, index) => (
                         <span key={index}>
                             <span className={log.isHit ? 'text-green-400 font-semibold' : ''}>
                                 {log.result}
                             </span>
-                            {index < liveGame.batterGameLog.length - 1 && '、 '}
+                            {index < batterGameLog.length - 1 && '、 '}
                         </span>
                     ))}
                 </div>
@@ -210,9 +183,9 @@ const ScoreBoard: React.FC<ScoreBoardProps> = ({ liveGame }) => {
                     <span className="flex items-center h-5">O</span>
                 </div>
                 <div className="flex flex-col space-y-2">
-                    <CountDots count={liveGame.count.balls} max={3} colorClass="bg-green-500" />
-                    <CountDots count={liveGame.count.strikes} max={2} colorClass="bg-yellow-500" />
-                    <CountDots count={liveGame.count.outs} max={3} colorClass="bg-red-500" />
+                    <CountDots count={liveGame.count.balls} max={3} colorClass="bg-green-500" flashClass="animate-flash-green" />
+                    <CountDots count={liveGame.count.strikes} max={2} colorClass="bg-yellow-500" flashClass="animate-flash-yellow" />
+                    <CountDots count={liveGame.count.outs} max={3} colorClass="bg-red-500" flashClass="animate-flash-red" />
                 </div>
             </div>
             )}

@@ -1,26 +1,21 @@
-
 import React from 'react';
-import { getJstStatusText } from '../lib/utils';
+import type { GameStage } from '../lib/types';
 
 interface StatusBadgeProps {
-  status: string;
+  stage: GameStage;
+  text: string;
 }
 
-const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
-  let badgeClass = 'bg-slate-600'; // Default
-  if (status === 'Live' || status === 'In Progress') {
-    badgeClass = 'bg-green-500 animate-pulse';
-  } else if (status === 'Final' || status === 'Game Over') {
-    badgeClass = 'bg-blue-600';
-  } else if (status === 'Scheduled' || status === 'Pre-Game') {
-    badgeClass = 'bg-yellow-500';
-  }
+const STAGE_CLASSES: Record<GameStage, string> = {
+  preview: 'bg-yellow-500',
+  live: 'bg-green-500 animate-pulse',
+  final: 'bg-blue-600',
+};
 
-  const text = getJstStatusText(status);
-
+const StatusBadge: React.FC<StatusBadgeProps> = ({ stage, text }) => {
   return (
     <span
-      className={`${badgeClass} text-white text-sm font-semibold px-3 py-1 rounded-full shadow-md inline-block`}
+      className={`${STAGE_CLASSES[stage]} text-white text-sm font-semibold px-3 py-1 rounded-full shadow-md inline-block`}
     >
       {text}
     </span>

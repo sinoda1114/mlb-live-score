@@ -15,11 +15,11 @@ Claude Code / Codex / Cursor 共通の入口です。運用ルールの詳細は
 - 検証は AI 自身が実行して PASS / FAIL を示す。ユーザーをテスターにしない。
 - lockfile をコミットし、依存は lockfile どおりに入れる（`npm ci` / `pnpm install --frozen-lockfile` / `uv sync --frozen` 等）。秘密情報をログ・出力・コミットに出さない。
 
-## このプロジェクト固有の値（TODO: 埋める）
+## このプロジェクト固有の値
 
 | 項目 | 値 |
 |---|---|
-| 目的 | |
-| 技術スタック | |
-| デプロイ先 / 本番 URL | |
-| タスク管理（Project 板） | |
+| 目的 | 日本時間で当日の MLB の試合を、日本語のスコアボードで表示する |
+| 技術スタック | React + TypeScript + Vite + Tailwind CSS、テストは Vitest。サーバー処理と保存データは無く、ブラウザから MLB Stats API を直接読む |
+| デプロイ先 / 本番 URL | Vercel / https://mlb-live-score.vercel.app |
+| タスク管理（Project 板） | GitHub Issue |
